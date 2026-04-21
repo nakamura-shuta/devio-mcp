@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { access, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 
 export interface LocalArticle {
@@ -34,6 +34,46 @@ export class LocalAdapter {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw err;
     }
+  }
+
+  async createDraft(input: {
+    articleId: string;
+    body: string;
+  }): Promise<{ filePath: string; bytesWritten: number }> {
+    const filePath = this.resolveArticlePath(input.articleId);
+    try {
+      await access(filePath);
+      throw new Error(`Article already exists: ${input.articleId}`);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    await writeFile(filePath, input.body, "utf8");
+    return {
+      filePath,
+      bytesWritten: Buffer.byteLength(input.body, "utf8"),
+    };
+  }
+
+  async update(
+    articleId: string,
+    body: string,
+    mode: "replace" | "append" | "prepend"
+  ): Promise<{ filePath: string; bytesWritten: number }> {
+    const existing = await this.read(articleId);
+    if (!existing) {
+      throw new Error(`Article does not exist: ${articleId}`);
+    }
+    const newBody =
+      mode === "replace"
+        ? body
+        : mode === "append"
+          ? existing.body + body
+          : body + existing.body;
+    await writeFile(existing.filePath, newBody, "utf8");
+    return {
+      filePath: existing.filePath,
+      bytesWritten: Buffer.byteLength(newBody, "utf8"),
+    };
   }
 
   resolveArticlePath(articleId: string): string {
