@@ -17,7 +17,10 @@ export interface ContentfulAdapterConfig {
 const DEFAULT_LOCALE = "en-US";
 
 type AnyEnv = {
-  getEntries: (q: Record<string, unknown>) => Promise<{ items: unknown[] }>;
+  getEntries: (q: Record<string, unknown>) => Promise<{
+    items: unknown[];
+    includes?: { Entry?: unknown[] };
+  }>;
   getEntry: (id: string) => Promise<unknown>;
 };
 
@@ -70,6 +73,25 @@ export class ContentfulAdapter {
     return "draft";
   }
 
+  private applyStatusFilter(
+    query: Record<string, unknown>,
+    status: "draft" | "published" | "archived" | "all" | undefined
+  ): void {
+    if (!status || status === "all") return;
+    if (status === "archived") {
+      query["sys.archivedAt[exists]"] = "true";
+      return;
+    }
+    // Contentful requires archivedAt[exists]=false alongside published/draft
+    // filters to exclude archived entries from the result set.
+    query["sys.archivedAt[exists]"] = "false";
+    if (status === "published") {
+      query["sys.publishedAt[exists]"] = "true";
+    } else if (status === "draft") {
+      query["sys.publishedAt[exists]"] = "false";
+    }
+  }
+
   async listMyArticles(params: {
     status?: "draft" | "published" | "archived" | "all";
     updatedAfter?: string;
@@ -85,6 +107,7 @@ export class ContentfulAdapter {
     if (params.updatedAfter) {
       query["sys.updatedAt[gte]"] = params.updatedAfter;
     }
+    this.applyStatusFilter(query, params.status);
     const res = await env.getEntries(query);
     return res.items.map((raw: unknown) => {
       const item = raw as {
@@ -124,6 +147,7 @@ export class ContentfulAdapter {
       query: params.query,
       limit: params.limit ?? 10,
     };
+    this.applyStatusFilter(q, params.status);
     const res = await env.getEntries(q);
     return res.items.map((raw: unknown) => {
       const item = raw as {
@@ -165,25 +189,45 @@ export class ContentfulAdapter {
       query: params.query,
       limit: params.limit ?? 10,
       include: 1,
-    });
-    return res.items.map((raw: unknown) => {
-      const item = raw as {
+    }) as unknown as {
+      items: Array<{
         sys: { id: string; publishedAt?: string };
         fields: Record<string, Record<string, unknown> | undefined>;
+      }>;
+      includes?: {
+        Entry?: Array<{
+          sys: { id: string };
+          fields: Record<string, Record<string, unknown> | undefined>;
+        }>;
       };
+    };
+    return res.items.map((item) => {
       const body = this.pickLocalized<string>(
         item.fields.body as Record<string, string> | undefined
       ) ?? "";
+
+      const authorLink = this.pickLocalized<{ sys: { id: string } }>(
+        item.fields.author as Record<string, { sys: { id: string } }> | undefined
+      );
+      const authorEntry = authorLink && res.includes?.Entry
+        ? res.includes.Entry.find((e) => e.sys.id === authorLink.sys.id)
+        : undefined;
+      const authorName =
+        (authorEntry && this.pickLocalized<string>(
+          authorEntry.fields.name as Record<string, string> | undefined
+        )) ??
+        this.pickLocalized<string>(
+          item.fields.authorName as Record<string, string> | undefined
+        ) ??
+        "";
+
       return {
         articleId: item.sys.id,
         title:
           this.pickLocalized<string>(
             item.fields.title as Record<string, string> | undefined
           ) ?? "(untitled)",
-        authorName:
-          this.pickLocalized<string>(
-            item.fields.authorName as Record<string, string> | undefined
-          ) ?? "",
+        authorName,
         publishedAt: item.sys.publishedAt ?? "",
         snippet: this.makeSnippet(body, params.query),
         url: this.buildUrl(item.fields),
@@ -250,17 +294,14 @@ export class ContentfulAdapter {
   private buildUrl(
     fields: Record<string, Record<string, unknown> | undefined>
   ): string {
-    // URL生成ルール (spec Section 3.3 Open Question #1/2):
-    // 1. canonicalUrl 相当フィールドがあればそれを使う
-    // 2. なければ slug + language から組み立て
     const canonicalUrl = this.pickLocalized<string>(
       fields.canonicalUrl as Record<string, string> | undefined
     );
     if (canonicalUrl) return canonicalUrl;
-    const slug =
-      this.pickLocalized<string>(
-        fields.slug as Record<string, string> | undefined
-      ) ?? "";
+    const slug = this.pickLocalized<string>(
+      fields.slug as Record<string, string> | undefined
+    );
+    if (!slug) return "";
     const lang =
       this.pickLocalized<string>(
         fields.language as Record<string, string> | undefined

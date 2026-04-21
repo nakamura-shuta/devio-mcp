@@ -74,6 +74,37 @@ describe("ContentfulAdapter", () => {
     );
   });
 
+  it("applies status=draft filter to list query", async () => {
+    mockGetEntries.mockResolvedValueOnce({ items: [] });
+    await adapter.listMyArticles({ status: "draft" });
+    const call = mockGetEntries.mock.calls[0]![0] as Record<string, unknown>;
+    expect(call["sys.publishedAt[exists]"]).toBe("false");
+    expect(call["sys.archivedAt[exists]"]).toBe("false");
+  });
+
+  it("applies status=published filter to list query", async () => {
+    mockGetEntries.mockResolvedValueOnce({ items: [] });
+    await adapter.listMyArticles({ status: "published" });
+    const call = mockGetEntries.mock.calls[0]![0] as Record<string, unknown>;
+    expect(call["sys.publishedAt[exists]"]).toBe("true");
+    expect(call["sys.archivedAt[exists]"]).toBe("false");
+  });
+
+  it("applies status=archived filter to list query", async () => {
+    mockGetEntries.mockResolvedValueOnce({ items: [] });
+    await adapter.listMyArticles({ status: "archived" });
+    const call = mockGetEntries.mock.calls[0]![0] as Record<string, unknown>;
+    expect(call["sys.archivedAt[exists]"]).toBe("true");
+  });
+
+  it("status=all does not add status filters", async () => {
+    mockGetEntries.mockResolvedValueOnce({ items: [] });
+    await adapter.listMyArticles({ status: "all" });
+    const call = mockGetEntries.mock.calls[0]![0] as Record<string, unknown>;
+    expect(call["sys.publishedAt[exists]"]).toBeUndefined();
+    expect(call["sys.archivedAt[exists]"]).toBeUndefined();
+  });
+
   it("searches my articles with query and snippet", async () => {
     mockGetEntries.mockResolvedValueOnce({
       items: [
@@ -103,7 +134,14 @@ describe("ContentfulAdapter", () => {
     expect(res[0]?.source).toBe("contentful");
   });
 
-  it("searches all articles (no author filter)", async () => {
+  it("applies status filter to searchMyArticles", async () => {
+    mockGetEntries.mockResolvedValueOnce({ items: [] });
+    await adapter.searchMyArticles({ query: "q", status: "draft" });
+    const call = mockGetEntries.mock.calls[0]![0] as Record<string, unknown>;
+    expect(call["sys.publishedAt[exists]"]).toBe("false");
+  });
+
+  it("searches all articles and resolves authorName via includes.Entry", async () => {
     mockGetEntries.mockResolvedValueOnce({
       items: [
         {
@@ -114,13 +152,23 @@ describe("ContentfulAdapter", () => {
           },
           fields: {
             title: { "en-US": "Other" },
-            authorName: { "en-US": "Alice" },
+            author: { "en-US": { sys: { id: "authorEntryId", linkType: "Entry" } } },
             slug: { "en-US": "other" },
             language: { "en-US": "ja" },
             body: { "en-US": "body text here" },
           },
         },
       ],
+      includes: {
+        Entry: [
+          {
+            sys: { id: "authorEntryId" },
+            fields: {
+              name: { "en-US": "Alice" },
+            },
+          },
+        ],
+      },
     });
     const res = await adapter.searchAllArticles({ query: "body" });
     const call = mockGetEntries.mock.calls[0]![0] as Record<string, unknown>;
@@ -128,6 +176,29 @@ describe("ContentfulAdapter", () => {
     expect(call["fields.author.sys.id"]).toBeUndefined();
     expect(res[0]?.authorName).toBe("Alice");
     expect(res[0]?.url).toBe("https://dev.classmethod.jp/articles/other/");
+  });
+
+  it("falls back to denormalized authorName when no author link", async () => {
+    mockGetEntries.mockResolvedValueOnce({
+      items: [
+        {
+          sys: {
+            id: "xyz12345678901234567890",
+            publishedAt: "2026-04-01T00:00:00Z",
+            version: 1,
+          },
+          fields: {
+            title: { "en-US": "T" },
+            authorName: { "en-US": "Bob" },
+            slug: { "en-US": "s" },
+            language: { "en-US": "ja" },
+            body: { "en-US": "b" },
+          },
+        },
+      ],
+    });
+    const res = await adapter.searchAllArticles({ query: "b" });
+    expect(res[0]?.authorName).toBe("Bob");
   });
 
   it("builds English URL when language=en", async () => {
@@ -175,6 +246,27 @@ describe("ContentfulAdapter", () => {
     });
     const res = await adapter.searchAllArticles({ query: "b" });
     expect(res[0]?.url).toBe("https://example.com/custom");
+  });
+
+  it("returns empty url when both canonicalUrl and slug are missing", async () => {
+    mockGetEntries.mockResolvedValueOnce({
+      items: [
+        {
+          sys: {
+            id: "xyz12345678901234567890",
+            publishedAt: "2026-04-01T00:00:00Z",
+            version: 1,
+          },
+          fields: {
+            title: { "en-US": "T" },
+            authorName: { "en-US": "A" },
+            body: { "en-US": "b" },
+          },
+        },
+      ],
+    });
+    const res = await adapter.searchAllArticles({ query: "b" });
+    expect(res[0]?.url).toBe("");
   });
 
   it("gets article detail by ID", async () => {
