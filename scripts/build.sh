@@ -6,7 +6,10 @@ cd "$ROOT"
 
 mkdir -p dist
 
-# Bundle to a single CJS file targeting Node 20+.
+# Bundle to a single ESM file targeting Node 20+.
+# package.json has "type": "module", so the bundle must be ESM.
+# A createRequire shim (--banner:js) is injected so any bundled CJS deps
+# can still use require() at runtime.
 # --platform=node externalizes Node built-ins automatically.
 # --minify reduces file size; legal-comments=inline preserves licenses.
 npx esbuild src/server.ts \
