@@ -155,7 +155,7 @@ export class ContentfulAdapter {
         fields: {
           title?: Record<string, string>;
           slug?: Record<string, string>;
-          body?: Record<string, string>;
+          content?: Record<string, string>;
         };
       };
       return {
@@ -164,7 +164,7 @@ export class ContentfulAdapter {
         slug: this.pickLocalized<string>(item.fields.slug),
         status: this.statusFromSys(item.sys),
         snippet: this.makeSnippet(
-          this.pickLocalized<string>(item.fields.body) ?? "",
+          this.pickLocalized<string>(item.fields.content) ?? "",
           params.query
         ),
         source: "contentful" as const,
@@ -176,43 +176,58 @@ export class ContentfulAdapter {
     query: string;
     limit?: number;
   }): Promise<AllArticleResult[]> {
-    const res = await this.getEntries({
+    const res = (await this.getEntries({
       content_type: this.cfg.articleContentType,
       query: params.query,
       limit: params.limit ?? 10,
-      include: 1,
-    }) as unknown as {
+    })) as unknown as {
       items: Array<{
         sys: { id: string; publishedAt?: string };
         fields: Record<string, Record<string, unknown> | undefined>;
       }>;
-      includes?: {
-        Entry?: Array<{
-          sys: { id: string };
-          fields: Record<string, Record<string, unknown> | undefined>;
-        }>;
-      };
     };
-    return res.items.map((item) => {
-      const body = this.pickLocalized<string>(
-        item.fields.body as Record<string, string> | undefined
-      ) ?? "";
 
+    // Collect unique author Link IDs and batch-fetch authorProfile entries
+    // (CMA PlainClient does not auto-resolve Link fields; no `include` support).
+    const authorIds = new Set<string>();
+    for (const item of res.items) {
       const authorLink = this.pickLocalized<{ sys: { id: string } }>(
         item.fields.author as Record<string, { sys: { id: string } }> | undefined
       );
-      const authorEntry = authorLink && res.includes?.Entry
-        ? res.includes.Entry.find((e) => e.sys.id === authorLink.sys.id)
-        : undefined;
-      const authorName =
-        (authorEntry && this.pickLocalized<string>(
-          authorEntry.fields.name as Record<string, string> | undefined
-        )) ??
-        this.pickLocalized<string>(
-          item.fields.authorName as Record<string, string> | undefined
-        ) ??
-        "";
+      if (authorLink?.sys.id) authorIds.add(authorLink.sys.id);
+    }
 
+    const authorDisplayNames = new Map<string, string>();
+    if (authorIds.size > 0) {
+      try {
+        const authorsRes = (await this.getEntries({
+          "sys.id[in]": Array.from(authorIds).join(","),
+          limit: 100,
+        })) as unknown as {
+          items: Array<{
+            sys: { id: string };
+            fields: { displayName?: Record<string, string> };
+          }>;
+        };
+        for (const a of authorsRes.items) {
+          const name = this.pickLocalized<string>(a.fields.displayName);
+          if (name) authorDisplayNames.set(a.sys.id, name);
+        }
+      } catch {
+        // Author lookup failure: leave names empty rather than fail the whole search.
+      }
+    }
+
+    return res.items.map((item) => {
+      const content =
+        this.pickLocalized<string>(
+          item.fields.content as Record<string, string> | undefined
+        ) ?? "";
+      const authorLink = this.pickLocalized<{ sys: { id: string } }>(
+        item.fields.author as Record<string, { sys: { id: string } }> | undefined
+      );
+      const authorName =
+        (authorLink && authorDisplayNames.get(authorLink.sys.id)) ?? "";
       return {
         articleId: item.sys.id,
         title:
@@ -221,7 +236,7 @@ export class ContentfulAdapter {
           ) ?? "(untitled)",
         authorName,
         publishedAt: item.sys.publishedAt ?? "",
-        snippet: this.makeSnippet(body, params.query),
+        snippet: this.makeSnippet(content, params.query),
         url: this.buildUrl(item.fields),
       };
     });
@@ -241,7 +256,7 @@ export class ContentfulAdapter {
         };
         fields: {
           title?: Record<string, string>;
-          body?: Record<string, string>;
+          content?: Record<string, string>;
           slug?: Record<string, string>;
           tags?: Record<string, Array<{ sys: { id: string } }>>;
           author?: Record<string, { sys: { id: string } }>;
@@ -258,7 +273,7 @@ export class ContentfulAdapter {
           ) ?? [],
         authorId: this.pickLocalized<{ sys: { id: string } }>(item.fields.author)
           ?.sys.id,
-        body: this.pickLocalized<string>(item.fields.body) ?? "",
+        body: this.pickLocalized<string>(item.fields.content) ?? "",
         updatedAt: item.sys.updatedAt,
         source: "contentful",
       };
