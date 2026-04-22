@@ -4,7 +4,7 @@ import type { ToolDefinition } from "./index.js";
 const input = z.object({
   articleId: z.string(),
   body: z.string(),
-  mode: z.enum(["replace", "append", "prepend"]).default("replace"),
+  mode: z.enum(["replace", "append", "prepend"]).optional(),
 });
 type Input = z.infer<typeof input>;
 
