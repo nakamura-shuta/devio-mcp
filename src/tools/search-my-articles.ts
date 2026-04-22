@@ -21,10 +21,9 @@ export const searchMyArticlesTool: ToolDefinition<Input> = {
       ctx.local.list(),
     ]);
 
-    // Build local matches map (articleId -> summary fragment)
     const localHits = new Map<
       string,
-      { filePath: string; title: string | undefined; snippet: string }
+      { filePath: string; title: string | undefined; snippet: string; mtime: Date }
     >();
     for (const id of localIds) {
       const f = await ctx.local.read(id);
@@ -35,11 +34,13 @@ export const searchMyArticlesTool: ToolDefinition<Input> = {
         filePath: f.filePath,
         title: extractTitle(f.body),
         snippet: hit.snippet,
+        mtime: f.mtime,
       });
     }
 
     const out: ArticleSummary[] = [];
 
+    // Contentful entries in their original order; local overrides same articleId
     for (const r of remote) {
       const local = localHits.get(r.articleId);
       if (local) {
@@ -55,14 +56,25 @@ export const searchMyArticlesTool: ToolDefinition<Input> = {
       }
     }
 
-    for (const [id, local] of localHits) {
+    // Pure-local additions: filter by status, then sort by mtime DESC, then append
+    const localOnly: Array<{
+      articleId: string;
+      entry: { filePath: string; title: string | undefined; snippet: string; mtime: Date };
+    }> = [];
+    for (const [id, entry] of localHits) {
+      if (!shouldIncludeLocal(id, i.status)) continue;
+      localOnly.push({ articleId: id, entry });
+    }
+    localOnly.sort((a, b) => b.entry.mtime.getTime() - a.entry.mtime.getTime());
+
+    for (const { articleId, entry } of localOnly) {
       out.push({
-        articleId: id,
-        title: local.title ?? "(untitled)",
-        status: isLocalDraftId(id) ? "draft" : undefined,
-        source: isLocalDraftId(id) ? "local-only" : "local",
-        snippet: local.snippet,
-        localPath: local.filePath,
+        articleId,
+        title: entry.title ?? "(untitled)",
+        status: isLocalDraftId(articleId) ? "draft" : undefined,
+        source: isLocalDraftId(articleId) ? "local-only" : "local",
+        snippet: entry.snippet,
+        localPath: entry.filePath,
       });
     }
 
@@ -94,4 +106,14 @@ function extractTitle(body: string): string | undefined {
   }
   const h1 = body.match(/^#\s+(.+)$/m);
   return h1?.[1]?.trim();
+}
+
+function shouldIncludeLocal(
+  articleId: string,
+  status: "draft" | "published" | "all" | undefined
+): boolean {
+  if (!status || status === "all") return true;
+  if (status === "draft") return isLocalDraftId(articleId);
+  // status === "published": exclude all local-only additions
+  return false;
 }

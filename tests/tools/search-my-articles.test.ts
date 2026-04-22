@@ -206,4 +206,116 @@ describe("search_my_articles tool", () => {
       limit: undefined,
     });
   });
+
+  it("excludes local-only drafts when status=published", async () => {
+    const mockLocal = {
+      list: vi.fn().mockResolvedValue(["_draft_20260417T120000001-aaaa"]),
+      read: vi.fn().mockResolvedValue({
+        articleId: "_draft_20260417T120000001-aaaa",
+        filePath: "/tmp/_draft_20260417T120000001-aaaa.md",
+        body: "has QUERY",
+        mtime: new Date(),
+      }),
+    };
+    const mockContentful = { searchMyArticles: vi.fn().mockResolvedValue([]) };
+    const res = (await searchMyArticlesTool.handler(
+      { query: "QUERY", status: "published" },
+      { local: mockLocal as never, contentful: mockContentful as never }
+    )) as unknown[];
+    expect(res).toEqual([]);
+  });
+
+  it("excludes entry-id-format local additions when status=draft (status unknown, not provably draft)", async () => {
+    const mockLocal = {
+      list: vi.fn().mockResolvedValue(["abc12345678901234567890"]),
+      read: vi.fn().mockResolvedValue({
+        articleId: "abc12345678901234567890",
+        filePath: "/tmp/abc12345678901234567890.md",
+        body: "has QUERY",
+        mtime: new Date(),
+      }),
+    };
+    const mockContentful = { searchMyArticles: vi.fn().mockResolvedValue([]) };
+    const res = (await searchMyArticlesTool.handler(
+      { query: "QUERY", status: "draft" },
+      { local: mockLocal as never, contentful: mockContentful as never }
+    )) as unknown[];
+    expect(res).toEqual([]);
+  });
+
+  it("includes _draft_* when status=draft", async () => {
+    const mockLocal = {
+      list: vi.fn().mockResolvedValue(["_draft_20260417T120000001-aaaa"]),
+      read: vi.fn().mockResolvedValue({
+        articleId: "_draft_20260417T120000001-aaaa",
+        filePath: "/tmp/_draft_20260417T120000001-aaaa.md",
+        body: "has QUERY",
+        mtime: new Date(),
+      }),
+    };
+    const mockContentful = { searchMyArticles: vi.fn().mockResolvedValue([]) };
+    const res = (await searchMyArticlesTool.handler(
+      { query: "QUERY", status: "draft" },
+      { local: mockLocal as never, contentful: mockContentful as never }
+    )) as Array<{ articleId: string }>;
+    expect(res.length).toBe(1);
+    expect(res[0]!.articleId).toBe("_draft_20260417T120000001-aaaa");
+  });
+
+  it("preserves contentful order for contentful+local overrides, appends local-only sorted by mtime DESC", async () => {
+    const mockLocal = {
+      list: vi.fn().mockResolvedValue([
+        "abc12345678901234567890",
+        "_draft_20260417T120000001-old1",
+        "_draft_20260417T120000002-new1",
+      ]),
+      read: vi.fn().mockImplementation(async (id: string) => {
+        const bodies: Record<string, string> = {
+          abc12345678901234567890: "local content mentioning QUERY",
+          "_draft_20260417T120000001-old1": "older draft with QUERY",
+          "_draft_20260417T120000002-new1": "newer draft with QUERY",
+        };
+        const mtimes: Record<string, Date> = {
+          abc12345678901234567890: new Date("2026-05-01T00:00:00Z"),
+          "_draft_20260417T120000001-old1": new Date("2026-03-01T00:00:00Z"),
+          "_draft_20260417T120000002-new1": new Date("2026-05-10T00:00:00Z"),
+        };
+        return {
+          articleId: id,
+          filePath: `/tmp/${id}.md`,
+          body: bodies[id] ?? "",
+          mtime: mtimes[id],
+        };
+      }),
+    };
+    const mockContentful = {
+      searchMyArticles: vi.fn().mockResolvedValue([
+        {
+          articleId: "zzz12345678901234567890",
+          title: "First remote",
+          snippet: "remote snippet 1",
+          source: "contentful",
+        },
+        {
+          articleId: "abc12345678901234567890",
+          title: "Second remote",
+          snippet: "remote snippet 2",
+          source: "contentful",
+        },
+      ]),
+    };
+    const res = (await searchMyArticlesTool.handler(
+      { query: "QUERY" },
+      { local: mockLocal as never, contentful: mockContentful as never }
+    )) as Array<{ articleId: string; source: string }>;
+    expect(res.length).toBe(4);
+    // [0],[1] preserve contentful order
+    expect(res[0]!.articleId).toBe("zzz12345678901234567890");
+    expect(res[0]!.source).toBe("contentful");
+    expect(res[1]!.articleId).toBe("abc12345678901234567890");
+    expect(res[1]!.source).toBe("contentful+local");
+    // [2],[3] are pure local sorted by mtime DESC
+    expect(res[2]!.articleId).toBe("_draft_20260417T120000002-new1"); // 2026-05-10
+    expect(res[3]!.articleId).toBe("_draft_20260417T120000001-old1"); // 2026-03-01
+  });
 });
