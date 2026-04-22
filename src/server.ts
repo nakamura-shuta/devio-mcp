@@ -12,10 +12,7 @@ async function main(): Promise<void> {
     local: new LocalAdapter(cfg.articlesDir),
   };
 
-  const server = new McpServer(
-    { name: "devio-mcp", version: "0.1.0" },
-    { capabilities: { tools: {} } }
-  );
+  const server = new McpServer({ name: "devio-mcp", version: "0.1.0" });
 
   for (const tool of tools) {
     server.registerTool(
@@ -25,13 +22,21 @@ async function main(): Promise<void> {
         inputSchema: tool.inputShape,
       },
       async (args: unknown) => {
-        const result = await tool.handler(
-          args as Parameters<typeof tool.handler>[0],
-          ctx
-        );
-        return {
-          content: [{ type: "text", text: JSON.stringify(result) }],
-        };
+        try {
+          const result = await tool.handler(
+            args as Parameters<typeof tool.handler>[0],
+            ctx
+          );
+          return {
+            content: [{ type: "text", text: JSON.stringify(result) }],
+          };
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          return {
+            content: [{ type: "text", text: message }],
+            isError: true,
+          };
+        }
       }
     );
   }
