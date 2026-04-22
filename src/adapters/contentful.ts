@@ -278,7 +278,8 @@ export class ContentfulAdapter {
           title?: Record<string, string>;
           content?: Record<string, string>;
           slug?: Record<string, string>;
-          tags?: Record<string, Array<{ sys: { id: string } }>>;
+          // DevIO schema stores tags as a plain array of string IDs.
+          tags?: Record<string, string[]>;
           author?: Record<string, { sys: { id: string } }>;
         };
       };
@@ -287,10 +288,7 @@ export class ContentfulAdapter {
         title: this.pickLocalized<string>(item.fields.title) ?? "(untitled)",
         slug: this.pickLocalized<string>(item.fields.slug),
         status: this.statusFromSys(item.sys),
-        tags:
-          this.pickLocalized<Array<{ sys: { id: string } }>>(item.fields.tags)?.map(
-            (t) => t.sys.id
-          ) ?? [],
+        tags: this.pickLocalized<string[]>(item.fields.tags) ?? [],
         authorId: this.pickLocalized<{ sys: { id: string } }>(item.fields.author)
           ?.sys.id,
         body: this.pickLocalized<string>(item.fields.content) ?? "",
