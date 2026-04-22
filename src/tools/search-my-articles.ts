@@ -1,0 +1,97 @@
+import { z } from "zod/v3";
+import type { ToolDefinition } from "./index.js";
+import type { ArticleSummary } from "../types.js";
+import { isLocalDraftId } from "../utils/article-id.js";
+
+const input = z.object({
+  query: z.string().min(1),
+  status: z.enum(["draft", "published", "all"]).optional(),
+  limit: z.number().int().positive().max(50).optional(),
+});
+type Input = z.infer<typeof input>;
+
+export const searchMyArticlesTool: ToolDefinition<Input> = {
+  name: "search_my_articles",
+  description:
+    "Search my articles by query (title + body). Merges local filesystem full-text search with Contentful search. For the same articleId, local content takes priority (newer WIP surfaces).",
+  inputSchema: input,
+  handler: async (i, ctx): Promise<ArticleSummary[]> => {
+    const [remote, localIds] = await Promise.all([
+      ctx.contentful.searchMyArticles(i),
+      ctx.local.list(),
+    ]);
+
+    // Build local matches map (articleId -> summary fragment)
+    const localHits = new Map<
+      string,
+      { filePath: string; title: string | undefined; snippet: string }
+    >();
+    for (const id of localIds) {
+      const f = await ctx.local.read(id);
+      if (!f) continue;
+      const hit = matchLocal(f.body, i.query);
+      if (!hit) continue;
+      localHits.set(id, {
+        filePath: f.filePath,
+        title: extractTitle(f.body),
+        snippet: hit.snippet,
+      });
+    }
+
+    const out: ArticleSummary[] = [];
+
+    for (const r of remote) {
+      const local = localHits.get(r.articleId);
+      if (local) {
+        out.push({
+          ...r,
+          source: "contentful+local",
+          localPath: local.filePath,
+          snippet: local.snippet,
+        });
+        localHits.delete(r.articleId);
+      } else {
+        out.push(r);
+      }
+    }
+
+    for (const [id, local] of localHits) {
+      out.push({
+        articleId: id,
+        title: local.title ?? "(untitled)",
+        status: isLocalDraftId(id) ? "draft" : undefined,
+        source: isLocalDraftId(id) ? "local-only" : "local",
+        snippet: local.snippet,
+        localPath: local.filePath,
+      });
+    }
+
+    return out.slice(0, i.limit ?? 10);
+  },
+};
+
+function matchLocal(
+  body: string,
+  query: string
+): { snippet: string } | null {
+  const idx = body.toLowerCase().indexOf(query.toLowerCase());
+  if (idx < 0) return null;
+  const start = Math.max(0, idx - 80);
+  const end = Math.min(body.length, idx + query.length + 80);
+  return {
+    snippet:
+      (start > 0 ? "…" : "") +
+      body.slice(start, end) +
+      (end < body.length ? "…" : ""),
+  };
+}
+
+function extractTitle(body: string): string | undefined {
+  const fmMatch = body.match(/^---\n([\s\S]*?)\n---/);
+  if (fmMatch) {
+    const titleLine = fmMatch[1]?.match(/^title:\s*(.+)$/m);
+    if (titleLine) return titleLine[1]!.trim();
+  }
+  const h1 = body.match(/^#\s+(.+)$/m);
+  return h1?.[1]?.trim();
+}

@@ -20,6 +20,8 @@ export const tools: AnyToolDefinition[] = [];
 
 import { getArticleTool } from "./get-article.js";
 import { listMyArticlesTool } from "./list-my-articles.js";
+import { searchMyArticlesTool } from "./search-my-articles.js";
 
 tools.push(getArticleTool as AnyToolDefinition);
 tools.push(listMyArticlesTool as AnyToolDefinition);
+tools.push(searchMyArticlesTool as AnyToolDefinition);
