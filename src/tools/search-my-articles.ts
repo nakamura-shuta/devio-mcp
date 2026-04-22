@@ -5,7 +5,7 @@ import { isLocalDraftId } from "../utils/article-id.js";
 
 const inputShape = {
   query: z.string().min(1),
-  status: z.enum(["draft", "published", "all"]).optional(),
+  status: z.enum(["draft", "published", "changed", "all"]).optional(),
   limit: z.number().int().positive().max(50).optional(),
 };
 type Input = z.infer<z.ZodObject<typeof inputShape>>;
@@ -110,10 +110,11 @@ function extractTitle(body: string): string | undefined {
 
 function shouldIncludeLocal(
   articleId: string,
-  status: "draft" | "published" | "all" | undefined
+  status: "draft" | "published" | "changed" | "all" | undefined
 ): boolean {
   if (!status || status === "all") return true;
   if (status === "draft") return isLocalDraftId(articleId);
-  // status === "published": exclude all local-only additions
+  // status === "published" or "changed": exclude all local-only additions
+  // (local-only entries by definition have no Contentful publish state)
   return false;
 }

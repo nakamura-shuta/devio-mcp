@@ -72,27 +72,41 @@ export class ContentfulAdapter {
     return undefined;
   }
 
+  // Coarse-grained Contentful-side filter. "published" matches both published
+  // and changed entries at query time; strict filtering is applied in-process
+  // via filterItemsByStatus() because Contentful cannot distinguish
+  // version == publishedVersion+1 vs version >= publishedVersion+2 in a query.
   private applyStatusFilter(
     query: Record<string, unknown>,
-    status: "draft" | "published" | "archived" | "all" | undefined
+    status: "draft" | "published" | "changed" | "archived" | "all" | undefined
   ): void {
     if (!status || status === "all") return;
     if (status === "archived") {
       query["sys.archivedAt[exists]"] = "true";
       return;
     }
-    // Contentful requires archivedAt[exists]=false alongside published/draft
-    // filters to exclude archived entries from the result set.
     query["sys.archivedAt[exists]"] = "false";
-    if (status === "published") {
+    if (status === "published" || status === "changed") {
       query["sys.publishedAt[exists]"] = "true";
     } else if (status === "draft") {
       query["sys.publishedAt[exists]"] = "false";
     }
   }
 
+  private filterItemsByStatus<
+    T extends {
+      sys: { archivedVersion?: number; publishedVersion?: number; version?: number };
+    },
+  >(
+    items: T[],
+    status: "draft" | "published" | "changed" | "archived" | "all" | undefined
+  ): T[] {
+    if (!status || status === "all") return items;
+    return items.filter((it) => this.statusFromSys(it.sys) === status);
+  }
+
   async listMyArticles(params: {
-    status?: "draft" | "published" | "archived" | "all";
+    status?: "draft" | "published" | "changed" | "archived" | "all";
     updatedAfter?: string;
     limit?: number;
   }): Promise<ArticleSummary[]> {
@@ -107,35 +121,36 @@ export class ContentfulAdapter {
     }
     this.applyStatusFilter(query, params.status);
     const res = await this.getEntries(query);
-    return (res.items as unknown[]).map((raw: unknown) => {
-      const item = raw as {
-        sys: {
-          id: string;
-          updatedAt: string;
-          archivedAt?: string;
-          publishedAt?: string;
-          publishedVersion?: number;
-          version?: number;
-        };
-        fields: {
-          title?: Record<string, string>;
-          slug?: Record<string, string>;
-        };
+    type RawItem = {
+      sys: {
+        id: string;
+        updatedAt: string;
+        archivedVersion?: number;
+        publishedVersion?: number;
+        version?: number;
       };
-      return {
-        articleId: item.sys.id,
-        title: this.pickLocalized<string>(item.fields.title) ?? "(untitled)",
-        slug: this.pickLocalized<string>(item.fields.slug),
-        status: this.statusFromSys(item.sys),
-        updatedAt: item.sys.updatedAt,
-        source: "contentful" as const,
+      fields: {
+        title?: Record<string, string>;
+        slug?: Record<string, string>;
       };
-    });
+    };
+    const filtered = this.filterItemsByStatus(
+      res.items as unknown as RawItem[],
+      params.status
+    );
+    return filtered.map((item) => ({
+      articleId: item.sys.id,
+      title: this.pickLocalized<string>(item.fields.title) ?? "(untitled)",
+      slug: this.pickLocalized<string>(item.fields.slug),
+      status: this.statusFromSys(item.sys),
+      updatedAt: item.sys.updatedAt,
+      source: "contentful" as const,
+    }));
   }
 
   async searchMyArticles(params: {
     query: string;
-    status?: "draft" | "published" | "all";
+    status?: "draft" | "published" | "changed" | "all";
     limit?: number;
   }): Promise<ArticleSummary[]> {
     const q: Record<string, unknown> = {
@@ -146,34 +161,35 @@ export class ContentfulAdapter {
     };
     this.applyStatusFilter(q, params.status);
     const res = await this.getEntries(q);
-    return (res.items as unknown[]).map((raw: unknown) => {
-      const item = raw as {
-        sys: {
-          id: string;
-          updatedAt?: string;
-          archivedAt?: string;
-          publishedAt?: string;
-          publishedVersion?: number;
-          version?: number;
-        };
-        fields: {
-          title?: Record<string, string>;
-          slug?: Record<string, string>;
-          content?: Record<string, string>;
-        };
+    type RawItem = {
+      sys: {
+        id: string;
+        updatedAt?: string;
+        archivedVersion?: number;
+        publishedVersion?: number;
+        version?: number;
       };
-      return {
-        articleId: item.sys.id,
-        title: this.pickLocalized<string>(item.fields.title) ?? "(untitled)",
-        slug: this.pickLocalized<string>(item.fields.slug),
-        status: this.statusFromSys(item.sys),
-        snippet: this.makeSnippet(
-          this.pickLocalized<string>(item.fields.content) ?? "",
-          params.query
-        ),
-        source: "contentful" as const,
+      fields: {
+        title?: Record<string, string>;
+        slug?: Record<string, string>;
+        content?: Record<string, string>;
       };
-    });
+    };
+    const filtered = this.filterItemsByStatus(
+      res.items as unknown as RawItem[],
+      params.status
+    );
+    return filtered.map((item) => ({
+      articleId: item.sys.id,
+      title: this.pickLocalized<string>(item.fields.title) ?? "(untitled)",
+      slug: this.pickLocalized<string>(item.fields.slug),
+      status: this.statusFromSys(item.sys),
+      snippet: this.makeSnippet(
+        this.pickLocalized<string>(item.fields.content) ?? "",
+        params.query
+      ),
+      source: "contentful" as const,
+    }));
   }
 
   async searchAllArticles(params: {

@@ -4,7 +4,7 @@ import type { ArticleSummary } from "../types.js";
 import { isLocalDraftId } from "../utils/article-id.js";
 
 const inputShape = {
-  status: z.enum(["draft", "published", "archived", "all"]).optional(),
+  status: z.enum(["draft", "published", "changed", "archived", "all"]).optional(),
   updatedAfter: z.string().optional(),
   limit: z.number().int().positive().max(50).optional(),
 };
