@@ -31,3 +31,6 @@ tools.push(searchAllArticlesTool as AnyToolDefinition);
 
 import { createLocalDraftTool } from "./create-local-draft.js";
 tools.push(createLocalDraftTool as AnyToolDefinition);
+
+import { updateLocalArticleTool } from "./update-local-article.js";
+tools.push(updateLocalArticleTool as AnyToolDefinition);
