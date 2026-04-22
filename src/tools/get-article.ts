@@ -2,26 +2,28 @@ import { z } from "zod/v3";
 import type { ToolDefinition } from "./index.js";
 import { isLocalDraftId } from "../utils/article-id.js";
 
-const input = z.object({
+const inputShape = {
   articleId: z.string(),
-  source: z.enum(["auto", "local", "contentful"]).default("auto"),
-});
+  source: z.enum(["auto", "local", "contentful"]).optional(),
+};
 
-type Input = z.infer<typeof input>;
+type Input = z.infer<z.ZodObject<typeof inputShape>>;
 
-export const getArticleTool: ToolDefinition<Input> = {
+export const getArticleTool: ToolDefinition<typeof inputShape> = {
   name: "get_article",
   description:
     "Get article detail by articleId. `source` can be auto (local first, fall back to Contentful), local, or contentful.",
-  inputSchema: input,
+  inputShape,
   handler: async (i, ctx) => {
-    if (i.source === "contentful" && isLocalDraftId(i.articleId)) {
+    const source = i.source ?? "auto";
+
+    if (source === "contentful" && isLocalDraftId(i.articleId)) {
       throw new Error(
         `Cannot fetch local draft '${i.articleId}' from Contentful`
       );
     }
 
-    if (i.source === "local" || i.source === "auto") {
+    if (source === "local" || source === "auto") {
       const local = await ctx.local.read(i.articleId);
       if (local) {
         return {
@@ -33,7 +35,7 @@ export const getArticleTool: ToolDefinition<Input> = {
           source: "local" as const,
         };
       }
-      if (i.source === "local") {
+      if (source === "local") {
         throw new Error(`Local article not found: ${i.articleId}`);
       }
     }

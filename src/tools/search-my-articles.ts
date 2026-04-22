@@ -3,18 +3,18 @@ import type { ToolDefinition } from "./index.js";
 import type { ArticleSummary } from "../types.js";
 import { isLocalDraftId } from "../utils/article-id.js";
 
-const input = z.object({
+const inputShape = {
   query: z.string().min(1),
   status: z.enum(["draft", "published", "all"]).optional(),
   limit: z.number().int().positive().max(50).optional(),
-});
-type Input = z.infer<typeof input>;
+};
+type Input = z.infer<z.ZodObject<typeof inputShape>>;
 
-export const searchMyArticlesTool: ToolDefinition<Input> = {
+export const searchMyArticlesTool: ToolDefinition<typeof inputShape> = {
   name: "search_my_articles",
   description:
     "Search my articles by query (title + body). Merges local filesystem full-text search with Contentful search. For the same articleId, local content takes priority (newer WIP surfaces).",
-  inputSchema: input,
+  inputShape,
   handler: async (i, ctx): Promise<ArticleSummary[]> => {
     const [remote, localIds] = await Promise.all([
       ctx.contentful.searchMyArticles(i),

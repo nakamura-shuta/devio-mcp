@@ -3,18 +3,18 @@ import type { ToolDefinition } from "./index.js";
 import type { ArticleSummary } from "../types.js";
 import { isLocalDraftId } from "../utils/article-id.js";
 
-const input = z.object({
+const inputShape = {
   status: z.enum(["draft", "published", "archived", "all"]).optional(),
   updatedAfter: z.string().optional(),
   limit: z.number().int().positive().max(50).optional(),
-});
-type Input = z.infer<typeof input>;
+};
+type Input = z.infer<z.ZodObject<typeof inputShape>>;
 
-export const listMyArticlesTool: ToolDefinition<Input> = {
+export const listMyArticlesTool: ToolDefinition<typeof inputShape> = {
   name: "list_my_articles",
   description:
     "List my articles with optional status filter. Merges Contentful entries with MCP-created local drafts (_draft_*.md files not present in Contentful). Contentful entries that also exist locally are annotated with localPath.",
-  inputSchema: input,
+  inputShape,
   handler: async (i, ctx): Promise<ArticleSummary[]> => {
     const [remote, localIds] = await Promise.all([
       ctx.contentful.listMyArticles(i),

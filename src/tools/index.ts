@@ -1,4 +1,5 @@
-import type { ZodType, ZodTypeDef } from "zod/v3";
+import type { ZodRawShape } from "zod/v3";
+import type { z } from "zod/v3";
 import type { ContentfulAdapter } from "../adapters/contentful.js";
 import type { LocalAdapter } from "../adapters/local.js";
 
@@ -7,14 +8,17 @@ export interface ToolContext {
   local: LocalAdapter;
 }
 
-export interface ToolDefinition<TInput> {
+export interface ToolDefinition<Shape extends ZodRawShape> {
   name: string;
   description: string;
-  inputSchema: ZodType<TInput, ZodTypeDef, unknown>;
-  handler: (input: TInput, ctx: ToolContext) => Promise<unknown>;
+  inputShape: Shape;
+  handler: (
+    input: z.infer<z.ZodObject<Shape>>,
+    ctx: ToolContext
+  ) => Promise<unknown>;
 }
 
-export type AnyToolDefinition = ToolDefinition<unknown>;
+export type AnyToolDefinition = ToolDefinition<ZodRawShape>;
 
 export const tools: AnyToolDefinition[] = [];
 
@@ -22,15 +26,15 @@ import { getArticleTool } from "./get-article.js";
 import { listMyArticlesTool } from "./list-my-articles.js";
 import { searchMyArticlesTool } from "./search-my-articles.js";
 
-tools.push(getArticleTool as AnyToolDefinition);
-tools.push(listMyArticlesTool as AnyToolDefinition);
-tools.push(searchMyArticlesTool as AnyToolDefinition);
+tools.push(getArticleTool as unknown as AnyToolDefinition);
+tools.push(listMyArticlesTool as unknown as AnyToolDefinition);
+tools.push(searchMyArticlesTool as unknown as AnyToolDefinition);
 
 import { searchAllArticlesTool } from "./search-all-articles.js";
-tools.push(searchAllArticlesTool as AnyToolDefinition);
+tools.push(searchAllArticlesTool as unknown as AnyToolDefinition);
 
 import { createLocalDraftTool } from "./create-local-draft.js";
-tools.push(createLocalDraftTool as AnyToolDefinition);
+tools.push(createLocalDraftTool as unknown as AnyToolDefinition);
 
 import { updateLocalArticleTool } from "./update-local-article.js";
-tools.push(updateLocalArticleTool as AnyToolDefinition);
+tools.push(updateLocalArticleTool as unknown as AnyToolDefinition);
