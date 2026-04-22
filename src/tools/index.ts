@@ -28,3 +28,6 @@ tools.push(searchMyArticlesTool as AnyToolDefinition);
 
 import { searchAllArticlesTool } from "./search-all-articles.js";
 tools.push(searchAllArticlesTool as AnyToolDefinition);
+
+import { createLocalDraftTool } from "./create-local-draft.js";
+tools.push(createLocalDraftTool as AnyToolDefinition);
