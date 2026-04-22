@@ -48,24 +48,28 @@ export class ContentfulAdapter {
     return values[0];
   }
 
+  // Status determination matches the DevIO VSCode extension's logic.
+  // See devio-vscode-plugin/src/contentful/contentfulUtil.ts.
   private statusFromSys(sys: {
-    archivedAt?: string;
-    publishedAt?: string;
+    archivedVersion?: number;
     publishedVersion?: number;
     version?: number;
   }): ArticleStatus | undefined {
-    if (sys.archivedAt) return "archived";
-    if (sys.publishedAt) {
-      if (
-        typeof sys.publishedVersion === "number" &&
-        typeof sys.version === "number" &&
-        sys.publishedVersion === sys.version - 1
-      ) {
-        return "published";
-      }
-      return "draft";
+    if (sys.archivedVersion) return "archived";
+    if (!sys.publishedVersion) return "draft";
+    if (
+      typeof sys.version === "number" &&
+      sys.version === sys.publishedVersion + 1
+    ) {
+      return "published";
     }
-    return "draft";
+    if (
+      typeof sys.version === "number" &&
+      sys.version >= sys.publishedVersion + 2
+    ) {
+      return "changed";
+    }
+    return undefined;
   }
 
   private applyStatusFilter(

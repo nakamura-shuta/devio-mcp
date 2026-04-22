@@ -1,4 +1,4 @@
-export type ArticleStatus = "draft" | "published" | "archived";
+export type ArticleStatus = "draft" | "published" | "changed" | "archived";
 
 export type ArticleSource =
   | "contentful"
