@@ -116,17 +116,6 @@ npm run build         # scripts/build.sh -> dist/server.js + dist/server.js.sha2
 
 本リポジトリは **npm publish しません**。配布は `classmethod/claude-code-marketplace` の `plugins/devio-mcp/dist/server.js` にバンドル済み JS を commit する形で行います。
 
-## 依存ポリシー
-
-新規ランタイム依存を追加する際は以下を確認:
-
-- 本当に必要か（Node 標準 API で代替可能か）
-- maintainer の信頼性（公式 / 長期実績あり）
-- 週次ダウンロード数・スター数
-- 直接/間接依存のツリーサイズ
-
-詳しくは `.docs/spec.md` Section 6 を参照（ローカル開発用）。
-
 ## ライセンス
 
 MIT
