@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import type { ZodType, ZodTypeDef } from "zod/v3";
 import type { ContentfulAdapter } from "../adapters/contentful.js";
 import type { LocalAdapter } from "../adapters/local.js";
 
@@ -10,10 +10,14 @@ export interface ToolContext {
 export interface ToolDefinition<TInput> {
   name: string;
   description: string;
-  inputSchema: ZodType<TInput>;
+  inputSchema: ZodType<TInput, ZodTypeDef, unknown>;
   handler: (input: TInput, ctx: ToolContext) => Promise<unknown>;
 }
 
 export type AnyToolDefinition = ToolDefinition<unknown>;
 
 export const tools: AnyToolDefinition[] = [];
+
+import { getArticleTool } from "./get-article.js";
+
+tools.push(getArticleTool as AnyToolDefinition);
