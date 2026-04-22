@@ -19,5 +19,7 @@ export type AnyToolDefinition = ToolDefinition<unknown>;
 export const tools: AnyToolDefinition[] = [];
 
 import { getArticleTool } from "./get-article.js";
+import { listMyArticlesTool } from "./list-my-articles.js";
 
 tools.push(getArticleTool as AnyToolDefinition);
+tools.push(listMyArticlesTool as AnyToolDefinition);
