@@ -25,3 +25,6 @@ import { searchMyArticlesTool } from "./search-my-articles.js";
 tools.push(getArticleTool as AnyToolDefinition);
 tools.push(listMyArticlesTool as AnyToolDefinition);
 tools.push(searchMyArticlesTool as AnyToolDefinition);
+
+import { searchAllArticlesTool } from "./search-all-articles.js";
+tools.push(searchAllArticlesTool as AnyToolDefinition);
