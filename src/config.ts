@@ -7,7 +7,7 @@ const schema = z.object({
   CONTENTFUL_SPACE_ID: z.string().min(1, "CONTENTFUL_SPACE_ID is required"),
   CONTENTFUL_ENVIRONMENT_ID: z.string().min(1).default("master"),
   CONTENTFUL_AUTHOR_ID: z.string().min(1, "CONTENTFUL_AUTHOR_ID is required"),
-  CONTENTFUL_ARTICLE_CONTENT_TYPE: z.string().min(1).default("article"),
+  CONTENTFUL_ARTICLE_CONTENT_TYPE: z.string().min(1).default("blogPost"),
   ARTICLES_DIR: z.string().min(1, "ARTICLES_DIR is required"),
 });
 

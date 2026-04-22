@@ -15,7 +15,7 @@ describe("loadConfig", () => {
     expect(cfg.contentful.spaceId).toBe("ct0aopd36mqt");
     expect(cfg.contentful.authorId).toBe("abcDEF123");
     expect(cfg.contentful.environmentId).toBe("master");
-    expect(cfg.contentful.articleContentType).toBe("article");
+    expect(cfg.contentful.articleContentType).toBe("blogPost");
     expect(cfg.articlesDir).toBe("/tmp/articles");
   });
 
@@ -23,10 +23,10 @@ describe("loadConfig", () => {
     const cfg = loadConfig({
       ...validEnv,
       CONTENTFUL_ENVIRONMENT_ID: "staging",
-      CONTENTFUL_ARTICLE_CONTENT_TYPE: "blogPost",
+      CONTENTFUL_ARTICLE_CONTENT_TYPE: "customType",
     });
     expect(cfg.contentful.environmentId).toBe("staging");
-    expect(cfg.contentful.articleContentType).toBe("blogPost");
+    expect(cfg.contentful.articleContentType).toBe("customType");
   });
 
   it("throws when required env var is missing", () => {
