@@ -43,24 +43,41 @@ export const listMyArticlesTool: ToolDefinition<Input> = {
 
     const out: ArticleSummary[] = [];
 
+    // Contentful entries with local annotation
     for (const r of remote) {
       const local = localMap.get(r.articleId);
       out.push(local ? { ...r, localPath: local.filePath } : r);
     }
 
-    for (const id of localIds) {
-      if (remoteIds.has(id)) continue;
-      if (!isLocalDraftId(id)) continue;
-      const f = localMap.get(id);
-      if (!f) continue;
-      out.push({
-        articleId: id,
-        title: extractTitle(f.body) ?? "(untitled)",
-        source: "local-only",
-        updatedAt: f.mtime.toISOString(),
-        localPath: f.filePath,
-      });
+    // Local-only drafts, filtered by status / updatedAfter
+    const includeLocalDrafts =
+      !i.status || i.status === "all" || i.status === "draft";
+    if (includeLocalDrafts) {
+      for (const id of localIds) {
+        if (remoteIds.has(id)) continue;
+        if (!isLocalDraftId(id)) continue;
+        const f = localMap.get(id);
+        if (!f) continue;
+        const mtimeIso = f.mtime.toISOString();
+        if (i.updatedAfter && mtimeIso < i.updatedAfter) continue;
+        out.push({
+          articleId: id,
+          title: extractTitle(f.body) ?? "(untitled)",
+          status: "draft",
+          source: "local-only",
+          updatedAt: mtimeIso,
+          localPath: f.filePath,
+        });
+      }
     }
+
+    // Sort merged result by updatedAt DESC (entries without updatedAt go last)
+    out.sort((a, b) => {
+      const ta = a.updatedAt ?? "";
+      const tb = b.updatedAt ?? "";
+      if (ta === tb) return 0;
+      return ta < tb ? 1 : -1;
+    });
 
     return out.slice(0, i.limit ?? 10);
   },
