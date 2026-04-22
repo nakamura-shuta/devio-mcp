@@ -45,8 +45,19 @@ Claude Code が起動時に子プロセス（MCP サーバ）の環境変数と�
 | `CONTENTFUL_SPACE_ID` | ✅ | — | Space ID。DevIO は `ct0aopd36mqt` |
 | `CONTENTFUL_ENVIRONMENT_ID` | — | `master` | Contentful Environment ID |
 | `CONTENTFUL_AUTHOR_ID` | ✅ | — | 自分の Author Entry ID（下記取得手順参照） |
-| `CONTENTFUL_ARTICLE_CONTENT_TYPE` | — | `article` | 記事の content type ID。通常変更不要 |
+| `CONTENTFUL_ARTICLE_CONTENT_TYPE` | — | `blogPost` | 記事の content type ID。DevIO のデフォルト |
 | `ARTICLES_DIR` | ✅ | — | ローカル記事ディレクトリ（絶対パス） |
+
+#### optional 変数の override について
+
+`CONTENTFUL_ENVIRONMENT_ID` / `CONTENTFUL_ARTICLE_CONTENT_TYPE` は plugin の `.mcp.json` に含まれていません（デフォルト値が発動するようにするため）。別の値を使いたい場合は、Claude Code 起動前にシェルで `export` してください:
+
+```bash
+export CONTENTFUL_ENVIRONMENT_ID=staging
+export CONTENTFUL_ARTICLE_CONTENT_TYPE=myArticleType
+```
+
+Claude Code はそのシェル環境を継承して起動した MCP サーバに引き継ぎます。
 
 ### `CONTENTFUL_AUTHOR_ID` の取得手順
 
