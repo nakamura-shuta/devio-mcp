@@ -7,12 +7,14 @@ const mockGetEntry = vi.fn();
 vi.mock("contentful-management", () => {
   return {
     createClient: vi.fn(() => ({
-      getSpace: vi.fn(async () => ({
-        getEnvironment: vi.fn(async () => ({
-          getEntries: mockGetEntries,
-          getEntry: mockGetEntry,
-        })),
-      })),
+      entry: {
+        getMany: vi.fn(({ query }: { query: Record<string, unknown> }) =>
+          mockGetEntries(query)
+        ),
+        get: vi.fn(({ entryId }: { entryId: string }) =>
+          mockGetEntry(entryId)
+        ),
+      },
     })),
   };
 });

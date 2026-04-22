@@ -1,4 +1,4 @@
-import { createClient } from "contentful-management";
+import { createClient, type PlainClientAPI } from "contentful-management";
 import type {
   ArticleDetail,
   ArticleSummary,
@@ -16,34 +16,29 @@ export interface ContentfulAdapterConfig {
 
 const DEFAULT_LOCALE = "en-US";
 
-type AnyEnv = {
-  getEntries: (q: Record<string, unknown>) => Promise<{
-    items: unknown[];
-    includes?: { Entry?: unknown[] };
-  }>;
-  getEntry: (id: string) => Promise<unknown>;
-};
-
 export class ContentfulAdapter {
   private cfg: ContentfulAdapterConfig;
-  private envPromise?: Promise<AnyEnv>;
+  private client: PlainClientAPI;
 
   constructor(cfg: ContentfulAdapterConfig) {
     this.cfg = cfg;
+    this.client = createClient({ accessToken: cfg.accessToken });
   }
 
-  private env(): Promise<AnyEnv> {
-    if (!this.envPromise) {
-      const client = createClient({ accessToken: this.cfg.accessToken }) as unknown as {
-        getSpace: (id: string) => Promise<{
-          getEnvironment: (id: string) => Promise<AnyEnv>;
-        }>;
-      };
-      this.envPromise = client
-        .getSpace(this.cfg.spaceId)
-        .then((s) => s.getEnvironment(this.cfg.environmentId));
-    }
-    return this.envPromise;
+  private async getEntries(queryParams: Record<string, unknown>) {
+    return await this.client.entry.getMany({
+      spaceId: this.cfg.spaceId,
+      environmentId: this.cfg.environmentId,
+      query: queryParams,
+    });
+  }
+
+  private async getEntryById(entryId: string) {
+    return await this.client.entry.get({
+      spaceId: this.cfg.spaceId,
+      environmentId: this.cfg.environmentId,
+      entryId,
+    });
   }
 
   private pickLocalized<T>(field: Record<string, T> | undefined): T | undefined {
@@ -97,7 +92,6 @@ export class ContentfulAdapter {
     updatedAfter?: string;
     limit?: number;
   }): Promise<ArticleSummary[]> {
-    const env = await this.env();
     const query: Record<string, unknown> = {
       content_type: this.cfg.articleContentType,
       "fields.author.sys.id": this.cfg.authorId,
@@ -108,8 +102,8 @@ export class ContentfulAdapter {
       query["sys.updatedAt[gte]"] = params.updatedAfter;
     }
     this.applyStatusFilter(query, params.status);
-    const res = await env.getEntries(query);
-    return res.items.map((raw: unknown) => {
+    const res = await this.getEntries(query);
+    return (res.items as unknown[]).map((raw: unknown) => {
       const item = raw as {
         sys: {
           id: string;
@@ -140,7 +134,6 @@ export class ContentfulAdapter {
     status?: "draft" | "published" | "all";
     limit?: number;
   }): Promise<ArticleSummary[]> {
-    const env = await this.env();
     const q: Record<string, unknown> = {
       content_type: this.cfg.articleContentType,
       "fields.author.sys.id": this.cfg.authorId,
@@ -148,8 +141,8 @@ export class ContentfulAdapter {
       limit: params.limit ?? 10,
     };
     this.applyStatusFilter(q, params.status);
-    const res = await env.getEntries(q);
-    return res.items.map((raw: unknown) => {
+    const res = await this.getEntries(q);
+    return (res.items as unknown[]).map((raw: unknown) => {
       const item = raw as {
         sys: {
           id: string;
@@ -183,8 +176,7 @@ export class ContentfulAdapter {
     query: string;
     limit?: number;
   }): Promise<AllArticleResult[]> {
-    const env = await this.env();
-    const res = await env.getEntries({
+    const res = await this.getEntries({
       content_type: this.cfg.articleContentType,
       query: params.query,
       limit: params.limit ?? 10,
@@ -236,9 +228,8 @@ export class ContentfulAdapter {
   }
 
   async getArticle(articleId: string): Promise<ArticleDetail | null> {
-    const env = await this.env();
     try {
-      const raw: unknown = await env.getEntry(articleId);
+      const raw: unknown = await this.getEntryById(articleId);
       const item = raw as {
         sys: {
           id: string;
