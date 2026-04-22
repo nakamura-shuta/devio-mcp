@@ -7,7 +7,7 @@ DevIO (Contentful) 記事執筆者向け Model Context Protocol サーバ。Clau
 | ツール | 用途 |
 |---|---|
 | `search_my_articles` | 自分の記事を検索（Contentful + ローカルマージ） |
-| `list_my_articles` | 自分の記事一覧（ローカル限定 `_draft_*` も含む） |
+| `list_my_articles` | 自分の記事一覧（ローカル限定 `_draft_*` も含む）。status に `"draft"`/`"published"`/`"changed"`/`"archived"`/`"all"` を指定可能 |
 | `search_all_articles` | 全社記事検索（ネタ被りチェック） |
 | `get_article` | articleId から記事詳細取得 |
 | `create_local_draft` | 新規下書き Markdown をローカル作成（Contentful には触れない） |
@@ -68,6 +68,23 @@ Claude Code はそのシェル環境を継承して起動した MCP サーバに
 5. 右サイドバー **Info** タブ → **Entry ID** をコピー
 
 Author entry の見つけ方が分からない場合は、関連 Slack チャンネル等で確認してください。
+
+## 出力スキーマ補足
+
+### `status` フィールドの値
+
+| 値 | 意味 |
+|---|---|
+| `draft` | 一度も公開されていない記事（`publishedVersion` 無し） |
+| `published` | 公開済みで未編集（`version === publishedVersion + 1`） |
+| `changed` | 公開後に編集された記事（`version >= publishedVersion + 2`） |
+| `archived` | アーカイブ済み |
+
+status フィルタは厳密に判定します。`status="published"` では "changed" 状態は含まれません（明示的に `"changed"` を指定してください）。
+
+### `tags` フィールド
+
+`get_article` の `tags` はタグID文字列の配列 (例: `["9430", "9606", "1446"]`) を返します。DevIO のスキーマでは tags が plain string 配列で保存されている仕様に合わせています。
 
 ## 重要な挙動
 
