@@ -39,9 +39,7 @@ async function main(): Promise<void> {
     const input = tool.inputSchema.parse(req.params.arguments ?? {});
     const result = await tool.handler(input, ctx);
     return {
-      content: [
-        { type: "text", text: JSON.stringify(result, null, 2) },
-      ],
+      content: [{ type: "text", text: JSON.stringify(result) }],
     };
   });
 
